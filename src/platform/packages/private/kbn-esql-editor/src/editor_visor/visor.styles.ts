@@ -39,6 +39,47 @@ export const visorStyles = (
     ${euiShadow(euiThemeContext, 'xs')}
   `;
 
+  const isNaturalLanguage = mode === VisorMode.NaturalLanguage;
+
+  // Same 1px gradient ring as the outlined AiButton (@kbn/shared-ux-ai-components).
+  // The wide visor box draws it horizontally (90deg); the square close button uses
+  // the diagonal angle of the icon-only AiButton (135deg). The ring lives on ::after
+  // (masked to the border area) so it can fade in when switching modes.
+  // Mask order matters: Firefox treats -webkit-mask as an alias for mask, so the
+  // standard mask + mask-composite: exclude come last.
+  const aiGradientBorderStyles = (angle: number) => css`
+    position: relative;
+    border-color: ${isNaturalLanguage ? 'transparent' : euiTheme.colors.borderBaseSubdued};
+    transition: border-color ${euiTheme.animation.normal} ease-in-out;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(
+        ${angle}deg,
+        ${euiTheme.colors.backgroundFilledPrimary} 2.98%,
+        ${euiTheme.colors.backgroundFilledAssistance} 66.24%
+      );
+      pointer-events: none;
+      opacity: ${isNaturalLanguage ? 1 : 0};
+      transition: opacity ${euiTheme.animation.normal} ease-in-out;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+      &::after {
+        transition: none;
+      }
+    }
+  `;
+
   return {
     visorContainer: css`
       background-color: ${euiTheme.colors.backgroundBasePlain};
@@ -54,6 +95,7 @@ export const visorStyles = (
     `,
     visorBox: css`
       ${boxStyles}
+      ${aiGradientBorderStyles(90)}
     `,
     comboBoxWrapper: css`
       justify-content: center;
@@ -64,6 +106,7 @@ export const visorStyles = (
     `,
     closeButtonWrapper: css`
       ${boxStyles}
+      ${aiGradientBorderStyles(135)}
       margin-left: ${euiTheme.size.xs};
     `,
     closeButton: css`
@@ -159,7 +202,11 @@ export const visorStyles = (
       border: none !important;
       background-color: transparent;
       font-size: ${fontSize} !important;
-      padding: calc(${euiTheme.size.xs} + ${VISOR_INNER_PADDING}) ${euiTheme.size.s} !important;
+      line-height: ${euiTheme.font.lineHeightMultiplier};
+      /* Split whatever the line box leaves of the min-height evenly above and below,
+         so a single line (and the placeholder) sits in the vertical middle. */
+      padding: calc((${euiTheme.size.xl} - ${fontSize} * ${euiTheme.font.lineHeightMultiplier}) / 2)
+        ${euiTheme.size.s} !important;
       margin: 0;
       resize: none;
       overflow: hidden;
