@@ -266,8 +266,13 @@ const ESQLEditorInternal = function ESQLEditor({
     return () => subscription.unsubscribe();
   }, [starredQueriesService, trimmedQuery]);
 
+  // While a visor result is under review the editor holds the old and the new query
+  // together; keep that preview out of the query state until it is kept or undone.
+  const visorReviewPendingRef = useRef(false);
+
   const onQueryUpdate = useCallback(
     (value: string) => {
+      if (visorReviewPendingRef.current) return;
       onTextLangQueryChange({ esql: value } as AggregateQuery);
     },
     [onTextLangQueryChange]
@@ -558,6 +563,7 @@ const ESQLEditorInternal = function ESQLEditor({
 
   const {
     generateFromComment: onGenerateFromComment,
+    showVisorReview,
     isReviewActiveRef,
     isGeneratingRef,
   } = useCommentToEsql({
@@ -568,7 +574,33 @@ const ESQLEditorInternal = function ESQLEditor({
     isEnabled: isNlToEsqlEnabled,
     clearGhostHintRef,
     telemetryService,
+    visorReviewPendingRef,
   });
+
+  // Grows the editor so a previewed visor result and its review buttons are visible.
+  const expandToFitContent = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
+    const lineCount = editor.getModel()?.getLineCount() || 1;
+    // Room for the review buttons rendered below the last line.
+    const height = editor.getTopForLineNumber(lineCount + 1) + lineHeight * 3;
+    if (height > editorHeight) {
+      setEditorHeight(Math.min(height, EDITOR_MAX_HEIGHT));
+    }
+  }, [editorHeight, setEditorHeight]);
+
+  const onVisorNlResult = useCallback(
+    (generatedQuery: string, onRejected?: () => void) => {
+      showVisorReview(generatedQuery, {
+        onAccepted: (acceptedQuery) =>
+          onUpdateAndSubmitQuery(acceptedQuery, QuerySource.QUICK_SEARCH),
+        onRejected,
+      });
+      expandToFitContent();
+    },
+    [showVisorReview, onUpdateAndSubmitQuery, expandToFitContent]
+  );
 
   const onGenerateFromCommentRef = useRef(onGenerateFromComment);
   onGenerateFromCommentRef.current = onGenerateFromComment;
@@ -894,6 +926,7 @@ const ESQLEditorInternal = function ESQLEditor({
           onUpdateAndSubmitQuery={(newQuery) =>
             onUpdateAndSubmitQuery(newQuery, QuerySource.QUICK_SEARCH)
           }
+          onNlResult={onVisorNlResult}
           onToggleVisor={onToggleVisor}
           telemetryService={telemetryService}
         />

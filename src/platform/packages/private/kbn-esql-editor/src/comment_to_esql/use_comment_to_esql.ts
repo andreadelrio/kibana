@@ -35,6 +35,16 @@ interface CommentReviewState {
   generatedLineStart: number;
   generatedLineEnd: number;
   replacedLineNumber: number | null;
+  // Visor reviews replace a whole query (several lines) instead of a single pipe.
+  replacedLineEnd?: number;
+  isVisor?: boolean;
+  onAccepted?: (query: string) => void;
+  onRejected?: () => void;
+}
+
+export interface VisorReviewHandlers {
+  onAccepted: (query: string) => void;
+  onRejected?: () => void;
 }
 
 interface UseCommentToEsqlParams {
@@ -47,6 +57,9 @@ interface UseCommentToEsqlParams {
   // "Generating..." decoration during the LLM call. Populated by useGhostLineHint.
   clearGhostHintRef?: MutableRefObject<() => void>;
   telemetryService?: ESQLEditorTelemetryService;
+  // True while a visor result is previewed in the editor, so the host can hold back
+  // the combined old + new text from query state and validation until it is decided.
+  visorReviewPendingRef?: MutableRefObject<boolean>;
 }
 
 export const useCommentToEsql = ({
@@ -57,6 +70,7 @@ export const useCommentToEsql = ({
   isEnabled,
   clearGhostHintRef,
   telemetryService,
+  visorReviewPendingRef,
 }: UseCommentToEsqlParams) => {
   const { euiTheme } = useEuiTheme();
   const reviewStateRef = useRef<CommentReviewState | null>(null);
@@ -127,11 +141,12 @@ export const useCommentToEsql = ({
     actionDisposablesRef.current = [];
     contextKeyRef.current?.set(false);
     reviewStateRef.current = null;
+    if (visorReviewPendingRef) visorReviewPendingRef.current = false;
 
     clearCommentAnchor();
     clearGeneratingDecoration();
     abortInFlight();
-  }, [clearCommentAnchor, clearGeneratingDecoration, abortInFlight]);
+  }, [clearCommentAnchor, clearGeneratingDecoration, abortInFlight, visorReviewPendingRef]);
 
   const acceptChange = useCallback(() => {
     const editor = editorRef.current;
@@ -143,6 +158,17 @@ export const useCommentToEsql = ({
     }
 
     const { replacedLineNumber, generatedLineStart, generatedLineEnd } = state;
+
+    if (state.isVisor) {
+      // Drop the original query above the generated one, then hand the result back.
+      if (replacedLineNumber) {
+        editor.executeEdits('nl-to-esql-visor-accept', [
+          { range: new monaco.Range(1, 1, generatedLineStart, 1), text: null },
+        ]);
+      }
+      state.onAccepted?.(model.getValue());
+      return;
+    }
 
     telemetryService?.trackCommentToEsqlReviewed({
       action: AiReviewAction.ACCEPT,
@@ -174,6 +200,21 @@ export const useCommentToEsql = ({
 
     const { generatedLineStart, generatedLineEnd } = state;
     cleanup();
+
+    if (state.isVisor) {
+      // Remove the generated query (and the line break before it) to restore the original.
+      const range = state.replacedLineNumber
+        ? new monaco.Range(
+            generatedLineStart - 1,
+            model.getLineMaxColumn(generatedLineStart - 1),
+            generatedLineEnd,
+            model.getLineMaxColumn(generatedLineEnd)
+          )
+        : model.getFullModelRange();
+      editor.executeEdits('nl-to-esql-visor-reject', [{ range, text: null }]);
+      state.onRejected?.();
+      return;
+    }
 
     telemetryService?.trackCommentToEsqlReviewed({
       action: AiReviewAction.REJECT,
@@ -208,18 +249,25 @@ export const useCommentToEsql = ({
       }
 
       if (state.replacedLineNumber) {
-        decorations.push({
-          range: new monaco.Range(state.replacedLineNumber, 1, state.replacedLineNumber, 1),
-          options: {
-            isWholeLine: true,
-            className: LINE_REPLACED_CLASS,
-          },
-        });
+        const replacedEnd = state.replacedLineEnd ?? state.replacedLineNumber;
+        for (let line = state.replacedLineNumber; line <= replacedEnd; line++) {
+          decorations.push({
+            range: new monaco.Range(line, 1, line, 1),
+            options: {
+              isWholeLine: true,
+              className: LINE_REPLACED_CLASS,
+            },
+          });
+        }
       }
 
       decorationsRef.current = editor.createDecorationsCollection(decorations);
 
-      const widgetAfterLine = state.replacedLineNumber ?? state.generatedLineEnd;
+      // Comment reviews put the replaced pipe below the generated code; visor reviews put
+      // the original query above it, so the buttons always go after the last affected line.
+      const widgetAfterLine = state.isVisor
+        ? state.generatedLineEnd
+        : state.replacedLineNumber ?? state.generatedLineEnd;
       widgetRef.current = new ReviewActionsWidget(
         euiTheme,
         editor,
@@ -253,6 +301,65 @@ export const useCommentToEsql = ({
       ];
     },
     [editorRef, euiTheme, acceptChange, rejectChange]
+  );
+
+  // Previews a query generated from the visor's natural language input below the current
+  // query, so the user can keep it (and run it) or undo it, as with comment-to-ES|QL.
+  const showVisorReview = useCallback(
+    (generatedQuery: string, { onAccepted, onRejected }: VisorReviewHandlers) => {
+      const editor = editorRef.current;
+      const model = editorModel.current;
+      if (!editor || !model) return;
+
+      // A pending review would leave its preview in the text: undo it first.
+      if (reviewStateRef.current) {
+        rejectChange();
+      } else if (abortControllerRef.current) {
+        cleanup();
+      }
+
+      const newQuery = generatedQuery.trim();
+      const newLineCount = newQuery.split('\n').length;
+      const hasOriginal = model.getValue().trim().length > 0;
+      const originalLineCount = model.getLineCount();
+
+      if (visorReviewPendingRef) visorReviewPendingRef.current = true;
+
+      if (hasOriginal) {
+        editor.executeEdits('nl-to-esql-visor', [
+          {
+            range: new monaco.Range(
+              originalLineCount,
+              model.getLineMaxColumn(originalLineCount),
+              originalLineCount,
+              model.getLineMaxColumn(originalLineCount)
+            ),
+            text: `\n${newQuery}`,
+            forceMoveMarkers: true,
+          },
+        ]);
+      } else {
+        editor.executeEdits('nl-to-esql-visor', [
+          { range: model.getFullModelRange(), text: newQuery },
+        ]);
+      }
+
+      const generatedLineStart = hasOriginal ? originalLineCount + 1 : 1;
+      const generatedLineEnd = generatedLineStart + newLineCount - 1;
+
+      showReview({
+        commentLineNumber: 0,
+        generatedLineStart,
+        generatedLineEnd,
+        replacedLineNumber: hasOriginal ? 1 : null,
+        replacedLineEnd: hasOriginal ? originalLineCount : undefined,
+        isVisor: true,
+        onAccepted,
+        onRejected,
+      });
+      editor.revealLine(generatedLineEnd);
+    },
+    [editorRef, editorModel, rejectChange, cleanup, showReview, visorReviewPendingRef]
   );
 
   const generateESQL = useCallback(
@@ -446,6 +553,7 @@ export const useCommentToEsql = ({
 
   return {
     generateFromComment,
+    showVisorReview,
     isReviewActiveRef: reviewStateRef,
     isGeneratingRef,
   };

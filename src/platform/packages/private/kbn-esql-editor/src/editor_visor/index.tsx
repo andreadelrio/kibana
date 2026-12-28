@@ -43,6 +43,9 @@ export interface QuickSearchVisorProps {
   isVisible: boolean;
   // Callback when the query is updated and submitted
   onUpdateAndSubmitQuery: (query: string) => void;
+  // When set, the generated query is handed here for the user to keep or undo
+  // (instead of being submitted right away). onRejected restores the prompt.
+  onNlResult?: (query: string, onRejected?: () => void) => void;
   // Callback to toggle the visor visibility
   onToggleVisor: () => void;
   telemetryService?: ESQLEditorTelemetryService;
@@ -69,6 +72,7 @@ export function QuickSearchVisor({
   isSpaceReduced,
   isVisible,
   onUpdateAndSubmitQuery,
+  onNlResult,
   onToggleVisor,
   telemetryService,
 }: QuickSearchVisorProps) {
@@ -154,7 +158,11 @@ export function QuickSearchVisor({
           undefined,
           result.content.length
         );
-        onUpdateAndSubmitQuery(result.content);
+        if (onNlResult) {
+          onNlResult(result.content, () => setNlValue(trimmed));
+        } else {
+          onUpdateAndSubmitQuery(result.content);
+        }
         setNlValue('');
       }
     } catch (error) {
@@ -178,6 +186,7 @@ export function QuickSearchVisor({
     core.http,
     core.notifications.toasts,
     onUpdateAndSubmitQuery,
+    onNlResult,
     query,
     trackNlResult,
   ]);
