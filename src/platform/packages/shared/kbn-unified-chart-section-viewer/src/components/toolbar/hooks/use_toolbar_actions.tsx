@@ -8,10 +8,9 @@
  */
 
 import React, { useMemo } from 'react';
-import { useEuiTheme, useIsWithinMaxBreakpoint } from '@elastic/eui';
+import { useIsWithinMaxBreakpoint } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { IconButtonGroupProps } from '@kbn/shared-ux-button-toolbar';
-import { css } from '@emotion/react';
 import type { Dimension, ParsedMetricItem, UnifiedMetricsGridProps } from '../../../types';
 import { useMetricsExperienceState } from '../../observability/metrics/context/metrics_experience_state_provider';
 import { DimensionsSelector } from '../dimensions_selector';
@@ -39,8 +38,6 @@ export const useToolbarActions = ({
   const { selectedDimensions, onDimensionsChange, isFullscreen, onToggleFullscreen } =
     useMetricsExperienceState();
   const onDimensionsSelectionChange = onDimensionsChangeProp ?? onDimensionsChange;
-
-  const { euiTheme } = useEuiTheme();
 
   const isSmallScreen = useIsWithinMaxBreakpoint(isFullscreen ? 'm' : 'l');
 
@@ -94,17 +91,9 @@ export const useToolbarActions = ({
         title: fullscreenButtonLabel,
         onClick: onToggleFullscreen,
         'data-test-subj': 'metricsExperienceToolbarFullScreen',
-        css: css`
-          &.euiButtonGroupButton:first-of-type {
-            border: ${euiTheme.border.thin} !important;
-            border-left: none !important;
-            border-top-left-radius: 0px !important;
-            border-bottom-left-radius: 0px !important;
-          }
-        `,
       },
     ];
-  }, [isFullscreen, hideRightSideActions, onToggleFullscreen, euiTheme.border.thin]);
+  }, [isFullscreen, hideRightSideActions, onToggleFullscreen]);
 
   return {
     toggleActions,

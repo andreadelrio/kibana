@@ -13,6 +13,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
+  EuiLoadingDots,
   useEuiTheme,
   type EuiComboBoxOptionOption,
 } from '@elastic/eui';
@@ -351,20 +352,32 @@ export function QuickSearchVisor({
               </EuiFlexItem>
             </>
           ) : (
-            <EuiFlexItem css={styles.nlInputWrapper}>
-              {hasConnector === false ? (
-                <NoConnectorMessage basePath={core.http.basePath} />
-              ) : (
-                <NLInput
-                  value={nlValue}
-                  placeholder={nlPlaceholder}
-                  disabled={!isVisible || isNlLoading}
-                  onChange={setNlValue}
-                  onSubmit={onNlSubmit}
-                  inputStyles={styles.nlInput}
+            <>
+              <EuiFlexItem css={styles.nlInputWrapper}>
+                {hasConnector === false ? (
+                  <NoConnectorMessage basePath={core.http.basePath} />
+                ) : (
+                  <NLInput
+                    value={nlValue}
+                    placeholder={nlPlaceholder}
+                    disabled={!isVisible || isNlLoading}
+                    onChange={setNlValue}
+                    onSubmit={onNlSubmit}
+                    inputStyles={styles.nlInput}
+                  />
+                )}
+              </EuiFlexItem>
+              {isNlLoading && (
+                <EuiLoadingDots
+                  type="elastic"
+                  size="m"
+                  css={styles.generatingStatus}
+                  aria-label={i18n.translate('esqlEditor.visor.generating', {
+                    defaultMessage: 'Generating query',
+                  })}
                 />
               )}
-            </EuiFlexItem>
+            </>
           )}
         </EuiFlexGroup>
       </EuiFlexItem>

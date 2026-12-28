@@ -31,10 +31,10 @@ export const visorStyles = (
   const { euiTheme } = euiThemeContext;
   const fontSize = euiFontSizeFromScale('xs', euiTheme);
   const modeSelectWidth = mode === VisorMode.KQL ? MODE_SELECT_WIDTH_KQL : MODE_SELECT_WIDTH_NL;
-  const borderRadius = euiTheme.border.radius.medium;
+  const borderRadius = euiTheme.border.radius.control;
 
   const boxStyles = css`
-    border: 1px solid ${euiTheme.colors.borderBaseSubdued};
+    border: 1px solid var(--esqlVisorBorderColor);
     border-radius: ${borderRadius};
     ${euiShadow(euiThemeContext, 'xs')}
   `;
@@ -49,7 +49,6 @@ export const visorStyles = (
   // standard mask + mask-composite: exclude come last.
   const aiGradientBorderStyles = (angle: number) => css`
     position: relative;
-    border-color: ${isNaturalLanguage ? 'transparent' : euiTheme.colors.borderBaseSubdued};
     transition: border-color ${euiTheme.animation.normal} ease-in-out;
 
     &::after {
@@ -82,6 +81,15 @@ export const visorStyles = (
 
   return {
     visorContainer: css`
+      --esqlVisorBorderColor: ${isNaturalLanguage
+        ? 'transparent'
+        : euiTheme.colors.borderBasePlain};
+      &:focus-within {
+        --esqlVisorBorderColor: ${isNaturalLanguage
+          ? 'transparent'
+          : euiTheme.colors.borderStrongPrimary};
+      }
+
       background-color: ${euiTheme.colors.backgroundBasePlain};
       width: ${isSpaceReduced ? '98%' : `calc(${visorWidthPercentage * 100}%)`};
       margin: ${isVisible ? `0 auto ${euiTheme.size.base}` : '0 auto 0'};
@@ -196,6 +204,9 @@ export const visorStyles = (
       padding-right: ${euiTheme.size.xs};
       overflow: visible;
       position: relative;
+    `,
+    generatingStatus: css`
+      margin-inline-end: ${euiTheme.size.s};
     `,
     nlInput: css`
       box-shadow: none !important;

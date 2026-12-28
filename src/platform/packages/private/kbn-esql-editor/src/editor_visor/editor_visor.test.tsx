@@ -170,6 +170,27 @@ describe('Quick search visor', () => {
     expect(queryByTestId('ESQLEditor-visor-sources-dropdown')).not.toBeInTheDocument();
   });
 
+  it('shows the loader only while the natural language request is pending', async () => {
+    const { getByTestId } = renderWithI18n(renderESQLVisor(props));
+    await switchToNlMode(getByTestId);
+    const input = getByTestId('esqlVisorNLQueryInput');
+    const prompt = 'Show recent logs';
+    const query = 'FROM logs | SORT @timestamp DESC';
+    corePluginMock.http.post.mockResolvedValueOnce({ content: query });
+
+    fireEvent.change(input, { target: { value: prompt } });
+    expect(screen.queryByRole('progressbar', { name: 'Generating query' })).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(screen.getByRole('progressbar', { name: 'Generating query' })).toBeInTheDocument();
+    expect(input).toHaveValue(prompt);
+    expect(input).toBeDisabled();
+
+    await waitFor(() => expect(props.onUpdateAndSubmitQuery).toHaveBeenCalledWith(query));
+    expect(screen.queryByRole('progressbar', { name: 'Generating query' })).not.toBeInTheDocument();
+    expect(input).toBeEnabled();
+  });
+
   it('should show the no connector message when no connectors are configured', async () => {
     (corePluginMock.http.get as jest.Mock).mockImplementation((url: string) => {
       if (url.includes('/internal/esql/autocomplete/sources/')) {

@@ -747,6 +747,10 @@ export class QueryStringInput extends PureComponent<QueryStringInputProps, State
   handleAutoHeight = onRaf(() => {
     if (this.inputRef !== null && document.activeElement === this.inputRef) {
       this.inputRef.classList.add('kbnQueryBar__textarea--autoHeight');
+      // Reset before measuring: a textarea's scrollHeight never drops below its current
+      // height, so without this it can grow but never shrink (e.g. after the value is
+      // cleared on submit while the input keeps focus).
+      this.inputRef.style.setProperty('height', 'auto', 'important');
       this.inputRef.style.setProperty('height', `${this.inputRef.scrollHeight}px`, 'important');
     }
   });
